@@ -41,6 +41,7 @@
     "client",
     "cordis.patch.yml",
     "README.md",
+    "REVIEW.md",
     "LICENSE"
   ]
 }

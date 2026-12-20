@@ -150,6 +150,10 @@ function renderResult(_args, value) {
       const w = value.analysis.weights;
       lines.push(`评分权重：能力×${w.capability}、质量×${w.quality}、速度×${w.speed}、性价比×${w.cost}、可靠性×${w.reliability}、优先级×${w.priority}`);
     }
+    const excluded = value.analysis?.excluded || [];
+    if (excluded.length) {
+      lines.push(`硬性排除：${excluded.map((e) => `${e.id}（${(e.reasons || []).join('、')}）`).join('；')}`);
+    }
     if (Array.isArray(value.candidates) && value.candidates.length) {
       lines.push('候选：');
       value.candidates.forEach((c, i) => {
