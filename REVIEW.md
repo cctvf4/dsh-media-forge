@@ -9,7 +9,7 @@
 |---|---|---|
 | 1 | 解释并优化插件名 | 已改名 **Media Forge**（包名 `dsh-media-forge`，目录 `D:\DeepSeek Harness\dsh-media-forge`）。`forge` = 锻造工坊；`dsh-` 前缀是 DSH 插件标识；不含任何中转站名。README 已解释改名原因，面板标题改为「Media Forge · 生图生视频」。 |
 | 2 | 自动路由要能按任务需求选最合适模型；显示性能标签、中转站价格、生图/生视频分开的性价比排名、精确标签；路由思考过程透明并显示在设置面板 | 已实现：`src/router.js` 需求识别 → 硬条件过滤 → 六因子评分；工具 `dryRun` 与 `analysis` 返回完整推理；面板新增「性价比榜」页签与「路由与重试」页的路由试算。详见下文。 |
-| 3 | 核实并修复 dsv41flash 的识图能力 | 已定位：WorkBuddy 插件的 `imageSelectionExplicit` 名单漏了 `deepseek-v4.1-flash-sg`，并非没有识图插件；已加入 global `imageModelIds` 并热重载。`read_image` 实测可读图（当前 `opencode-go/deepseek-v4.1-flash`）。 |
+| 3 | 核实并修复 dsv41flash 的识图能力 | 已定位：WorkBuddy 插件的 `imageSelectionExplicit` 名单漏了 `deepseek-v4.1-flash-sg`，并非没有识图插件；已加入 global `imageModelIds` 并热重载。另实测 CodeBuddy 插件 `deepseek-v4.1-flash` 的 `inputModalities` 为 `["text","image"]`。`read_image` 在 `opencode-go/deepseek-v4.1-flash` 上读图成功。 |
 | 4 | 全面复盘项目并给优化迭代意见 | 见本文第三节/第四节。 |
 | 5 | git 不可用/未初始化不可接受 | 已确认本机 **已有 Git**（`C:\Program Files\Git\cmd\git.exe`，2.56.1），只是不在 PATH。已加入用户 PATH，并初始化本仓库、提交 `1b7367c`。 |
 
@@ -53,7 +53,7 @@
 7. **用量统计的成功率是本地样本**：不是中转站全站 SLA；跨天时区按本机时间。
 8. **国际化不完整**：新增的性价比榜/路由试算多为中文硬编码，英文 locale 只覆盖旧标签。
 9. **没有真实发布到 GitHub**：本地 git 已初始化并提交，但未创建远程仓库/推送；README 也还没写 GitHub 链接。
-10. **识图修复的验证边界**：当前会话在 `opencode-go` 上读图成功；WorkBuddy `deepseek-v4.1-flash-sg` 的图片能力是按插件源码与配置修复，最好再切回该模型实测一次。
+10. **识图修复的验证边界**：当前会话在 `opencode-go` 上读图成功；WorkBuddy `deepseek-v4.1-flash-sg` 的图片能力是按插件源码与配置修复，尚未切回该模型直接实测；CodeBuddy `deepseek-v4.1-flash` 已确认声明 `["text","image"]`。
 
 ### 建议的下一轮（按优先级）
 
