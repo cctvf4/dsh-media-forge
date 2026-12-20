@@ -27,6 +27,7 @@ export function normalizeModel(model, template) {
   merged.provider = String(merged.provider || 'token01');
   merged.modelId = String(merged.modelId || merged.id);
   merged.group = String(merged.group || '');
+  merged.pricingGroup = String(merged.pricingGroup || merged.pricing?.group || '').trim();
   merged.keyRef = String(merged.keyRef || '');
   merged.enabled = merged.enabled !== false;
   merged.tags = Array.isArray(merged.tags) ? merged.tags.map(String).filter(Boolean) : [];
@@ -38,6 +39,29 @@ export function normalizeModel(model, template) {
   merged.performance = normalizePerformance(merged.performance);
   merged.notes = String(merged.notes || '');
   return merged;
+}
+
+export function normalizePricingSource(value) {
+  const raw = value && typeof value === 'object' ? value : {};
+  const requested = String(raw.type || '').trim().toLowerCase();
+  const type = ['newapi', 'json', 'manual'].includes(requested) ? requested : 'manual';
+  const refresh = Number(raw.refreshMinutes);
+  return {
+    ...raw,
+    type,
+    url: String(raw.url || '').trim(),
+    refreshMinutes: Number.isFinite(refresh) && refresh >= 0 ? refresh : 720,
+  };
+}
+
+export function normalizeProvider(provider) {
+  const raw = provider && typeof provider === 'object' ? provider : {};
+  return {
+    ...raw,
+    id: String(raw.id || 'token01'),
+    name: String(raw.name || raw.id || 'token01.net'),
+    pricingSource: normalizePricingSource(raw.pricingSource),
+  };
 }
 
 export function normalizePerformance(value) {
@@ -88,6 +112,9 @@ export function loadConfig(dataDir) {
         config.models = defaults.models.map((m) => normalizeModel(m, m));
       }
       config.providers = mergeDeep(defaults.providers, raw.providers || {});
+      config.providers = Object.fromEntries(
+        Object.entries(config.providers).map(([id, provider]) => [id, normalizeProvider({ ...provider, id })]),
+      );
       config.routing = normalizeRouting(mergeDeep(defaults.routing, raw.routing || {}));
     } catch (error) {
       console.error(`[dsh-media-forge] config.json 读取失败，使用默认配置: ${error.message}`);
@@ -99,6 +126,9 @@ export function loadConfig(dataDir) {
   config.version = 1;
   config.outputDir = String(config.outputDir || defaults.outputDir);
   config.models = config.models.map((m) => normalizeModel(m, null));
+  config.providers = Object.fromEntries(
+    Object.entries(config.providers || {}).map(([id, provider]) => [id, normalizeProvider({ ...provider, id })]),
+  );
   config.routing = normalizeRouting(config.routing);
   saveConfig(configPath, config);
   return { config, configPath, dataDir };

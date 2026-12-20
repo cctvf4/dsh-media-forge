@@ -18,13 +18,22 @@ function pixelCount(size) {
   return map[s.toUpperCase()] || null;
 }
 
+function findOfficialKey(official, requested) {
+  const keys = Object.keys(official || {});
+  const wanted = String(requested || '').trim();
+  if (!wanted) return '';
+  if (official[wanted] !== undefined) return wanted;
+  const lower = wanted.toLowerCase();
+  return keys.find((key) => key.toLowerCase() === lower) || '';
+}
+
 export function tierForSize(size, official) {
   const keys = Object.keys(official || {});
   if (!keys.length) return '';
   const s = String(size || '').trim();
   if (!s || s === 'auto') return keys[0];
-  const upper = s.toUpperCase();
-  if (official[upper] !== undefined) return upper;
+  const exact = findOfficialKey(official, s);
+  if (exact) return exact;
   const px = pixelCount(s);
   if (!px) return keys[0];
   const candidates = keys
@@ -37,8 +46,9 @@ export function tierForSize(size, official) {
 
 export function money(amount) {
   const n = Number(amount) || 0;
-  const decimals = n > 0 && n < 0.01 ? 4 : n > 0 && n < 0.1 ? 3 : 2;
-  return `¥${n.toFixed(decimals)}`;
+  // Keep up to four decimals: relay prices are often 0.0195/0.1001 per unit,
+  // and rounding those to two decimals makes the price table look wrong.
+  return `¥${n.toFixed(4).replace(/\.?0+$/, '')}`;
 }
 
 export function estimateImage(model, args = {}) {
@@ -73,7 +83,8 @@ export function estimateVideo(model, args = {}) {
   const official = pricing.official || {};
   const ratio = num(pricing.groupRatio, 1);
   const resolution = String(args.resolution || args.size || model.defaultResolution || pricing.defaultTier || '').toLowerCase();
-  const tier = official[resolution] !== undefined ? resolution : (pricing.defaultTier || Object.keys(official)[0] || '');
+  const exact = findOfficialKey(official, resolution);
+  const tier = exact || findOfficialKey(official, pricing.defaultTier) || Object.keys(official)[0] || '';
   const perSecond = num(official[tier], num(Object.values(official)[0], 0));
   const duration = Math.max(1, Number(args.duration) || Number(model.defaultDuration) || 5);
   let multiplier = 1;

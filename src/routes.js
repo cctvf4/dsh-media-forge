@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizeModel, normalizeRouting, findModel, providerFor, saveConfig, maskSecret } from './config.js';
+import { normalizeModel, normalizeRouting, normalizePricingSource, findModel, providerFor, saveConfig, maskSecret } from './config.js';
 import { resolveKey, setKey, unsetKey, keyStatus } from './credentials.js';
 import { readUsage, summarizeUsage, usagePath } from './usage.js';
 import { estimate } from './pricing.js';
 import { buildRoutingPlan, buildRankings } from './router.js';
 import { requestJson } from './http.js';
+import { syncProviderPrices, pricingSyncStatus } from './pricing-sync.js';
 
 const API_PREFIX = '/dsh-media-forge/api';
 
@@ -78,13 +79,51 @@ async function handleApi(req, res, url, { ctx, config, configPath, pluginDir }) 
       ok: true,
       config: publicConfig(config),
       rankings: buildRankings(config),
+      pricingSync: pricingSyncStatus(config),
       pluginDir,
       usageFile: usagePath(pluginDir),
     });
   }
 
   if (method === 'GET' && sub === '/rankings') {
-    return sendJson(res, 200, { ok: true, rankings: buildRankings(config) });
+    return sendJson(res, 200, { ok: true, rankings: buildRankings(config), pricingSync: pricingSyncStatus(config) });
+  }
+
+  if (method === 'POST' && sub === '/pricing/sync') {
+    const body = await readBody(req);
+    const providerId = String(body.providerId || '').trim();
+    const force = body.force !== false;
+    if (providerId) {
+      const result = await syncProviderPrices({ config, configPath, providerId, force });
+      return sendJson(res, 200, {
+        ok: true,
+        results: [result],
+        pricingSync: pricingSyncStatus(config),
+        rankings: buildRankings(config),
+      });
+    }
+    const results = [];
+    for (const id of Object.keys(config.providers || {})) {
+      try {
+        results.push(await syncProviderPrices({ config, configPath, providerId: id, force }));
+      } catch (error) {
+        results.push({
+          providerId: id,
+          ok: false,
+          skipped: false,
+          updated: 0,
+          skippedModels: 0,
+          warnings: [],
+          error: String(error?.message || error),
+        });
+      }
+    }
+    return sendJson(res, 200, {
+      ok: results.every((item) => item.ok || item.skipped),
+      results,
+      pricingSync: pricingSyncStatus(config),
+      rankings: buildRankings(config),
+    });
   }
 
   if (method === 'POST' && sub === '/route') {
@@ -133,7 +172,14 @@ async function handleApi(req, res, url, { ctx, config, configPath, pluginDir }) 
       next.providers = { ...(next.providers || {}) };
       for (const [id, provider] of Object.entries(body.providers)) {
         if (!provider || typeof provider !== 'object') continue;
-        next.providers[id] = { ...(next.providers[id] || {}), ...provider };
+        const previous = next.providers[id] || {};
+        const merged = { ...previous, ...provider };
+        if (provider.pricingSource && typeof provider.pricingSource === 'object') {
+          merged.pricingSource = normalizePricingSource({ ...(previous.pricingSource || {}), ...provider.pricingSource });
+        } else if (merged.pricingSource) {
+          merged.pricingSource = normalizePricingSource(merged.pricingSource);
+        }
+        next.providers[id] = merged;
       }
     }
     if (typeof body.outputDir === 'string' && body.outputDir.trim()) {
@@ -147,7 +193,7 @@ async function handleApi(req, res, url, { ctx, config, configPath, pluginDir }) 
     }
     saveConfig(configPath, next);
     replaceConfig(config, next);
-    return sendJson(res, 200, { ok: true, config: publicConfig(config), rankings: buildRankings(config) });
+    return sendJson(res, 200, { ok: true, config: publicConfig(config), rankings: buildRankings(config), pricingSync: pricingSyncStatus(config) });
   }
 
   if (method === 'GET' && sub === '/keys') {

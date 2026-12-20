@@ -1,6 +1,6 @@
 {
   "name": "dsh-media-forge",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Media Forge：DeepSeek Harness 的生图/生视频插件。可接 token01.net 或其他 OpenAI 兼容中转站，也可扩展到本地模型；支持可解释自动路由、性价比榜、失败换模型重试、费用预估与用量统计。",
   "type": "module",
   "main": "src/index.js",

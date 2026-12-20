@@ -220,6 +220,7 @@ window.__ModuleLoader__.load({
       return {
         id: m.id || "", name: m.name || "", kind: m.kind || "image", provider: m.provider || "token01",
         modelId: m.modelId || "", group: m.group || "", keyRef: m.keyRef || "",
+        pricingGroup: m.pricingGroup || "",
         tags: Array.isArray(m.tags) ? m.tags.join(", ") : "", priority: m.priority ?? 50,
         quality: m.performance?.quality ?? 3,
         speed: m.performance?.speed ?? 3,
@@ -244,6 +245,7 @@ window.__ModuleLoader__.load({
         onChange: (ev) => set(key, ev.target.value),
         style: { ...styles.input, width: "100%", boxSizing: "border-box" },
       });
+      const availableGroups = Array.isArray(draft.base?.pricing?.availableGroups) ? draft.base.pricing.availableGroups : [];
       return e("div", { style: styles.card },
         e("div", { style: { fontWeight: 600, marginBottom: 8 } }, isNew ? "新增模型" : `编辑模型：${draft.id}`),
         e("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8 } },
@@ -253,7 +255,14 @@ window.__ModuleLoader__.load({
             e("option", { value: "image" }, "图片"), e("option", { value: "video" }, "视频"))),
           e(Field, { label: "供应商 id" }, input("provider", "token01")),
           e(Field, { label: "上游模型 ID" }, input("modelId", "例如 Doubao-Seedream-5.5")),
-          e(Field, { label: "分组 group（可留空）" }, input("group")),
+          e(Field, { label: "分组 group（显示名，可留空）" }, input("group")),
+          e(Field, { label: "计价分组 pricingGroup", hint: "中转站内部 group 名；token01 例：sj-seedream55、minimaxh3-30s-mi，不是 tk01-xx 显示名" },
+            e("input", {
+              type: "text", value: draft.pricingGroup || "", placeholder: "例如 sj-seedream55",
+              list: "dsh-media-forge-pricing-groups",
+              onChange: (ev) => set("pricingGroup", ev.target.value),
+              style: { ...styles.input, width: "100%", boxSizing: "border-box" },
+            })),
           e(Field, { label: "凭据引用 keyRef" }, input("keyRef", "TOKEN01_API_KEY_XXX")),
           e(Field, { label: "标签（逗号分隔）" }, input("tags", "中文, 小字, 写实, 便宜")),
           e(Field, { label: "优先级" }, e("input", { type: "number", value: draft.priority, onChange: (ev) => set("priority", ev.target.value), style: { ...styles.input, width: "100%" } })),
@@ -266,6 +275,8 @@ window.__ModuleLoader__.load({
           e(Field, { label: "分组倍率" }, e("input", { type: "number", step: "0.0001", value: draft.groupRatio, onChange: (ev) => set("groupRatio", ev.target.value), style: { ...styles.input, width: "100%" } })),
           e(Field, { label: "默认档位（可留空）" }, input("defaultTier", "例如 2K / 1080p")),
         ),
+        availableGroups.length ? e("datalist", { id: "dsh-media-forge-pricing-groups" },
+          availableGroups.map((group) => e("option", { key: group, value: group }))) : null,
         e("div", { style: { display: "flex", gap: 16, marginBottom: 8, flexWrap: "wrap" } },
           e("label", { style: styles.row }, e("input", { type: "checkbox", checked: draft.enabled, onChange: (ev) => set("enabled", ev.target.checked) }), "启用"),
           e("span", { style: styles.muted }, "价格 = 官方价 × 分组倍率；官方价用 CNY。"),
@@ -300,11 +311,13 @@ window.__ModuleLoader__.load({
               e("span", { style: { ...styles.badge(model.enabled !== false), marginLeft: 4 } }, model.enabled !== false ? "启用" : "停用"),
               e("span", { style: { ...styles.badge(model.kind === "video"), marginLeft: 4 } }, model.kind === "video" ? "视频" : "图片"),
             ),
-            e("div", { style: styles.mono }, `${model.id} → ${model.modelId}${model.group ? `  group=${model.group}` : ""}`),
+            e("div", { style: styles.mono }, `${model.id} → ${model.modelId}${model.group ? `  group=${model.group}` : ""}${model.pricingGroup ? `  pricingGroup=${model.pricingGroup}` : ""}`),
             e("div", { style: styles.muted },
               `keyRef=${model.keyRef || "-"} · 优先级 ${model.priority} · ${price.unit || "per_image"} · 倍率 ${price.groupRatio ?? 1} · 官方价 ${priceText}`),
             e("div", { style: styles.muted }, `标签：${(model.tags || []).join("、") || "-"}`),
             e("div", { style: styles.muted }, `性能：质量 ${model.performance?.quality ?? 3}/5 · 速度 ${model.performance?.speed ?? 3}/5 · 可靠性 ${model.performance?.reliability ?? 3}/5${model.performance?.evidence ? ` · ${model.performance.evidence}` : ""}`),
+            price.source ? e("div", { style: styles.muted }, `价格源：${price.source.type}${price.source.group ? ` / ${price.source.group}` : ""}${price.syncedAt ? ` · 同步于 ${formatTime(price.syncedAt)}` : ""}`) : null,
+            Array.isArray(price.groupNotes) && price.groupNotes.length ? e("div", { style: styles.muted }, `分组说明：${price.groupNotes.join("；")}`) : null,
             model.notes ? e("div", { style: { ...styles.muted, marginTop: 2 } }, model.notes) : null,
           ),
           e("div", { style: styles.row },
@@ -444,11 +457,17 @@ window.__ModuleLoader__.load({
       return `${(n / 60000).toFixed(1)} 分`;
     }
 
+    function formatTime(value) {
+      if (!value) return "-";
+      const text = String(value).replace("T", " ").replace("Z", "");
+      return text.length > 19 ? text.slice(0, 19) : text;
+    }
+
     function yuan(amount, digits = 4) {
       return `¥${Number(amount || 0).toFixed(digits)}`;
     }
 
-    function RankingView({ rankings }) {
+    function RankingView({ rankings, pricingSync, onSync, busy }) {
       const data = rankings || { image: [], video: [] };
       function section(title, list) {
         return e("div", { style: styles.card },
@@ -471,7 +490,7 @@ window.__ModuleLoader__.load({
                   e("td", { style: styles.td }, `${item.performance?.quality ?? 3} / ${item.performance?.speed ?? 3} / ${item.performance?.reliability ?? 3}`),
                   e("td", { style: styles.td },
                     e("div", null, item.currentText || "-"),
-                    e("div", { style: styles.muted }, `官方 ${item.officialText || "-"} · 分组 ${item.group || "-"} × ${item.groupRatio ?? 1}`),
+                    e("div", { style: styles.muted }, `官方 ${item.officialText || "-"} · 通道 ${item.group || "-"}${item.pricingGroup ? ` / ${item.pricingGroup}` : ""} × ${item.groupRatio ?? 1}`),
                   ),
                   e("td", { style: { ...styles.td, fontWeight: 600 } }, `${item.valueScore} 分`),
                 ))),
@@ -479,10 +498,92 @@ window.__ModuleLoader__.load({
             ),
         );
       }
+      const providers = Object.entries(pricingSync || {});
       return e("div", null,
+        e("div", { style: styles.card },
+          e("div", { style: { display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 6 } },
+            e("div", null,
+              e("div", { style: { fontWeight: 600 } }, "价格源"),
+              e("div", { style: styles.muted }, "价格来自中转站公开价；当前价 = 官方价 × 分组倍率。同步失败不会覆盖已有价格。"),
+            ),
+            e(Button, { onClick: () => onSync(""), disabled: busy }, busy || "同步全部价格"),
+          ),
+          providers.length === 0 ? e("div", { style: styles.muted }, "没有配置供应商价格源。") :
+            providers.map(([id, status]) => e("div", { key: id, style: { ...styles.row, justifyContent: "space-between", borderTop: "1px solid rgba(127,127,127,.18)", paddingTop: 6, marginTop: 6 } },
+              e("div", { style: { minWidth: 0 } },
+                e("div", { style: { fontWeight: 600 } }, `${id} · ${status.type}`),
+                e("div", { style: styles.muted }, `${status.url || "未配置 URL"}${status.refreshMinutes ? ` · 每 ${status.refreshMinutes} 分钟` : ""}`),
+                e("div", { style: styles.muted }, status.lastSyncAt ? `最近同步：${formatTime(status.lastSyncAt)}` : "尚未同步"),
+                status.lastResult && status.lastResult.ok === false ? e("div", { style: { ...styles.muted, color: "#c0392b" } }, `上次失败：${status.lastResult.error || "未知错误"}`) : null,
+                status.lastResult && status.lastResult.warnings?.length ? e("div", { style: styles.muted }, `提醒：${status.lastResult.warnings.slice(0, 3).join("；")}`) : null,
+              ),
+              e(Button, { onClick: () => onSync(id), disabled: busy || status.type === "manual" }, "同步此源"),
+            )),
+        ),
         section("生图性价比榜", data.image),
         section("生视频性价比榜", data.video),
         e("div", { style: styles.muted }, "榜按默认档（图片默认尺寸 / 视频默认分辨率）估算；修改模型性能分、价格或标签后保存，再点刷新即可更新。"),
+      );
+    }
+
+    function ProviderSourceView({ config, pricingSync, saveProviderSource, onSync, busy }) {
+      const providers = Object.values(config.providers || {});
+      const [drafts, setDrafts] = useState({});
+      useEffect(() => {
+        const next = {};
+        for (const provider of providers) {
+          const source = provider.pricingSource || {};
+          next[provider.id] = {
+            type: source.type || "manual",
+            url: source.url || "",
+            refreshMinutes: source.refreshMinutes ?? 720,
+          };
+        }
+        setDrafts(next);
+      }, [config.providers]);
+
+      function update(id, patch) {
+        setDrafts((current) => ({ ...current, [id]: { ...(current[id] || {}), ...patch } }));
+      }
+
+      return e("div", null,
+        e("div", { style: styles.card },
+          e("div", { style: { fontWeight: 600, marginBottom: 4 } }, "价格源（通用）"),
+          e("div", { style: styles.muted },
+            "插件不绑定 token01。任何中转站只要暴露公开价（或你能导出 JSON），填在这里就能实时同步；模型里填 pricingGroup 后，价格 = 该分组官方价 × 分组倍率。"),
+          e("div", { style: { ...styles.muted, marginTop: 4 } },
+            "newapi：常见 New API 站点的 /api/pricing。json：{\"models\":{\"模型id\":{\"official\":{...},\"groupRatio\":0.5,\"groups\":{\"分组名\":{...}}}}}。manual：保留手工价。"),
+        ),
+        providers.length === 0 ? e("div", { style: styles.card }, "没有供应商。") :
+          providers.map((provider) => {
+            const draft = drafts[provider.id] || { type: provider.pricingSource?.type || "manual", url: provider.pricingSource?.url || "", refreshMinutes: provider.pricingSource?.refreshMinutes ?? 720 };
+            const status = pricingSync?.[provider.id] || {};
+            return e("div", { key: provider.id, style: styles.card },
+              e("div", { style: { display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 8 } },
+                e("div", null,
+                  e("div", { style: { fontWeight: 600 } }, `${provider.name || provider.id} · ${provider.id}`),
+                  e("div", { style: styles.muted }, provider.baseUrl || "未配置 baseUrl"),
+                ),
+                e("div", { style: { display: "flex", gap: 8 } },
+                  e(Button, { onClick: () => saveProviderSource(provider.id, draft), disabled: busy }, "保存价格源"),
+                  e(Button, { onClick: () => onSync(provider.id), disabled: busy || draft.type === "manual" }, "立即同步"),
+                ),
+              ),
+              e("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 8 } },
+                e(Field, { label: "类型" }, e("select", { value: draft.type, onChange: (ev) => update(provider.id, { type: ev.target.value }), style: { ...styles.input, width: "100%" } },
+                  e("option", { value: "newapi" }, "newapi（New API /api/pricing）"),
+                  e("option", { value: "json" }, "json（自定义公开 JSON）"),
+                  e("option", { value: "manual" }, "manual（手工价）"))),
+                e(Field, { label: "价格 JSON URL" }, e("input", { type: "text", value: draft.url, placeholder: "https://your-relay.example/api/pricing", onChange: (ev) => update(provider.id, { url: ev.target.value }), style: { ...styles.input, width: "100%", boxSizing: "border-box" } })),
+                e(Field, { label: "刷新间隔（分钟，0=不自动）" }, e("input", { type: "number", min: 0, value: draft.refreshMinutes, onChange: (ev) => update(provider.id, { refreshMinutes: ev.target.value }), style: { ...styles.input, width: "100%" } })),
+              ),
+              e("div", { style: { ...styles.muted, marginTop: 6 } },
+                status.lastSyncAt ? `最近同步：${formatTime(status.lastSyncAt)}` : "尚未同步",
+                status.lastResult && status.lastResult.ok === false ? ` · 上次失败：${status.lastResult.error || "未知错误"}` : "",
+              ),
+              status.lastResult?.warnings?.length ? e("div", { style: { ...styles.muted, color: "#c07a00" } }, `提醒：${status.lastResult.warnings.slice(0, 5).join("；")}`) : null,
+            );
+          }),
       );
     }
 
@@ -752,6 +853,7 @@ window.__ModuleLoader__.load({
       const [keys, setKeys] = useState([]);
       const [usage, setUsage] = useState(null);
       const [rankings, setRankings] = useState({ image: [], video: [] });
+      const [pricingSync, setPricingSync] = useState({});
       const [loading, setLoading] = useState(true);
       const [busy, setBusy] = useState("");
       const [error, setError] = useState("");
@@ -772,6 +874,7 @@ window.__ModuleLoader__.load({
           setKeys(k.keys || []);
           setUsage({ summary: u.summary, records: u.records || [] });
           setRankings(c.rankings || { image: [], video: [] });
+          setPricingSync(c.pricingSync || {});
         } catch (err) {
           setError(err.message);
         } finally {
@@ -799,11 +902,50 @@ window.__ModuleLoader__.load({
           const r = await api("/config", { method: "POST", body: JSON.stringify(next) });
           setConfig(r.config);
           setRankings(r.rankings || { image: [], video: [] });
+          setPricingSync(r.pricingSync || {});
           const k = await api("/keys");
           setKeys(k.keys || []);
           const u = await api("/usage?limit=300");
           setUsage({ summary: u.summary, records: u.records || [] });
           setNotice("配置已保存");
+        });
+      }
+
+      async function saveProviderSource(providerId, draft) {
+        await run("保存价格源…", async () => {
+          const current = config.providers?.[providerId] || { id: providerId };
+          const next = {
+            ...config,
+            providers: {
+              ...(config.providers || {}),
+              [providerId]: {
+                ...current,
+                pricingSource: {
+                  type: draft.type,
+                  url: String(draft.url || "").trim(),
+                  refreshMinutes: Math.max(0, Number(draft.refreshMinutes) || 0),
+                },
+              },
+            },
+          };
+          const r = await api("/config", { method: "POST", body: JSON.stringify(next) });
+          setConfig(r.config);
+          setRankings(r.rankings || { image: [], video: [] });
+          setPricingSync(r.pricingSync || {});
+          setNotice("价格源已保存");
+        });
+      }
+
+      async function syncPrices(providerId) {
+        await run("同步价格中…", async () => {
+          const r = await api("/pricing/sync", { method: "POST", body: JSON.stringify({ providerId: providerId || undefined, force: true }) });
+          const c = await api("/config");
+          setConfig(c.config);
+          setRankings(c.rankings || { image: [], video: [] });
+          setPricingSync(c.pricingSync || {});
+          const updated = (r.results || []).reduce((n, x) => n + (Number(x.updated) || 0), 0);
+          const warnings = (r.results || []).flatMap((x) => x.warnings || []);
+          setNotice(`价格同步完成：更新 ${updated} 个模型${warnings.length ? `；${warnings.slice(0, 3).join("；")}` : ""}`);
         });
       }
 
@@ -838,6 +980,7 @@ window.__ModuleLoader__.load({
             provider: String(d.provider || "").trim() || "token01",
             modelId: String(d.modelId || "").trim() || id,
             group: String(d.group || "").trim(),
+            pricingGroup: String(d.pricingGroup || "").trim(),
             keyRef: String(d.keyRef || "").trim(),
             tags: String(d.tags || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean),
             priority: d.priority === '' || d.priority == null ? 50 : Number(d.priority),
@@ -868,6 +1011,7 @@ window.__ModuleLoader__.load({
           const r = await api("/config", { method: "POST", body: JSON.stringify(next) });
           setConfig(r.config);
           setRankings(r.rankings || { image: [], video: [] });
+          setPricingSync(r.pricingSync || {});
           setEditing(null);
           setNotice("模型已保存");
         });
@@ -956,6 +1100,7 @@ window.__ModuleLoader__.load({
       const tabs = [
         ["models", "模型"],
         ["rank", "性价比榜"],
+        ["pricing", "价格源"],
         ["routing", "路由与重试"],
         ["keys", "API Key"],
         ["usage", "用量统计"],
@@ -1015,7 +1160,14 @@ window.__ModuleLoader__.load({
             onToggle: () => toggleModel(i, !(m.enabled !== false)),
           })) : null,
         ) : null,
-        tab === "rank" ? e(RankingView, { rankings }) : null,
+        tab === "rank" ? e(RankingView, { rankings, pricingSync, onSync: syncPrices, busy: Boolean(busy) }) : null,
+        tab === "pricing" ? e(ProviderSourceView, {
+          config,
+          pricingSync,
+          saveProviderSource,
+          onSync: syncPrices,
+          busy: Boolean(busy),
+        }) : null,
         tab === "routing" ? e("div", null,
           e(RoutingView, { config, routing, saveRouting, busy: Boolean(busy) }),
           e("div", { style: styles.card },

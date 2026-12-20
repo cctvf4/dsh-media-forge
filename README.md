@@ -11,10 +11,11 @@
 - **两个工具**：`media_generate_image`、`media_generate_video`，与免费的 `agnes` 工具区分；付费路由不会把 agnes 混进来。默认优先用本插件；只有用户明确要求免费、或明显低价值的大批量素材时才用 agnes。
 - **透明自动路由**：识别任务需求（中文、小字、图层、动画、长视频…）→ 硬条件过滤（时长/分辨率/参考数量/显式能力）→ 按能力、质量、速度、性价比、可靠性、优先级六因子评分排序；返回可读的 `analysis`、候选、评分拆解与选择原因。
 - **性价比榜**：生图/生视频分开排名，基于每个模型的性能分（质量/速度/可靠性，可在面板修改并写依据）+ 中转站当前价（官方价 × 分组倍率）；面板实时显示，不需要猜。
+- **通用价格同步**：provider 可配置 `newapi`（读取 New API 的 `/api/pricing`）、`json`（自定义公开价 JSON）或 `manual`；按模型 `pricingGroup` 取分组价与倍率，后台定时刷新，面板可立即同步；失败保留旧价，绝不写坏已有价格。
 - **失败重试**：可重试错误（网络、超时、408/409/425/429/5xx）按候选排名自动换模型；不可重试错误（参数错、余额不足等）立即停止。重试次数、是否允许显式模型回退都可在面板调整。
 - **费用预估**：按 `model_price × groupRatio` 估算人民币费用；调用前可 `dryRun:true` 只预估不扣费。
 - **用量统计**：记录每次调用（成功/失败、模型、预估费用、潜在失败成本、耗时、任务 ID、输出路径）；面板显示成功率、平均耗时、按模型、按类型、按天汇总、最近 200 条。
-- **设置面板**：设置 → 插件 → **Media Forge**。含「模型」「路由与重试」「性价比榜」「API Key」「用量统计」五个页签；路由页可调权重和试算，模型页可增删改、启停、改标签/优先级/性能分/价格；API Key 只写不读，存 DSH 凭据。
+- **设置面板**：设置 → 插件 → **Media Forge**。含「模型」「性价比榜」「价格源」「路由与重试」「API Key」「用量统计」六个页签；路由页可调权重和试算，模型页可增删改、启停、改标签/优先级/性能分/价格；价格源页配置并同步中转站公开价；API Key 只写不读，存 DSH 凭据。
 - **输出落盘**：图片/视频按日期分目录，文件名带时间戳、模型 id、prompt 摘要；返回绝对路径和 `/dsh-media-forge/media?...` 播放/预览地址。
 - **扩展性**：模型和 provider 都是配置数据；新增中转站、模型 id、价格、能力标签不需要改代码。当前只实现了 OpenAI 兼容的图片/视频接口形态，本地模型需要提供兼容网关。
 
@@ -41,7 +42,7 @@ plugin_manager install_bundle target=file:D:/DeepSeek Harness/dsh-media-forge
 1. 打开 **设置 → 插件 → Media Forge**。
 2. 在「API Key」页填入各模型的 key（每个模型有独立的 `keyRef`；key 只写到 DSH 凭据，不回显）。
 3. 在「路由与重试」页调整六项权重、默认图片/视频模型、最大尝试次数、是否失败重试、是否允许显式模型回退；用**路由试算**输入任务描述，不花钱就能看到它会怎么想、选谁。
-4. 在「性价比榜」页看生图/生视频分开的排名；在「模型」页修改性能分（质量/速度/可靠性）与依据、标签、价格，保存后会反映到路由和榜里。
+4. 在「性价比榜」页看生图/生视频分开的排名；在「模型」页修改性能分（质量/速度/可靠性）与依据、标签、价格，保存后会反映到路由和榜里；在「价格源」页确认中转站价格 URL 并点「立即同步」。
 5. 让 agent 调工具：
 
 ```
@@ -123,6 +124,80 @@ plugin_manager install_bundle target=file:D:/DeepSeek Harness/dsh-media-forge
 
 > 说明：路由评分和性价比榜是**两套公式**——路由按本次任务的需求权重评分（考虑能力匹配、质量、速度、性价比、可靠性、优先级）；性价比榜是通用参考榜（质量+速度÷价），不会替代执行时的路由判断。
 
+## 价格源与实时同步（通用）
+
+插件不绑定 token01。每个 provider 有一份 `pricingSource`，每个模型有一个 `pricingGroup`（中转站内部的分组 key，例如 token01 的 `sj-seedream55`、`minimaxh3-30s-mi`；不是 `tk01-xx` 这种面板显示名）。
+
+```json
+{
+  "providers": {
+    "my-relay": {
+      "id": "my-relay",
+      "name": "我的中转站",
+      "baseUrl": "https://relay.example/v1",
+      "pricingSource": {
+        "type": "newapi",
+        "url": "https://relay.example/api/pricing",
+        "refreshMinutes": 720
+      }
+    }
+  },
+  "models": [
+    {
+      "id": "my-image",
+      "provider": "my-relay",
+      "modelId": "actual-model-id",
+      "group": "面板显示名",
+      "pricingGroup": "relay-group-key",
+      "pricing": { "defaultTier": "2K", "official": { "2K": 0.2 }, "groupRatio": 0.5 }
+    }
+  ]
+}
+```
+
+三种 `pricingSource.type`：
+
+| 类型 | 行为 |
+|---|---|
+| `newapi` | 读取 New API / One API 的公开 `GET /api/pricing`。按 `group_ratio[group]` 取倍率；`data` 的 `model_price` 取图片/普通模型官方价；`video_pricing` 的 `tiers[].group_prices[group]` 取分组价，跳过 `excluded_groups` 里的档位；同时读取 `enable_groups`、`group_notes`、`input_*_price`、`video_duration_price_rules`。 |
+| `json` | 自定义公开 JSON，便于接非 New API 的中转站。结构见下。 |
+| `manual` | 不同步，保留当前价格（默认）。 |
+
+自定义 `json` 结构（模型 id 也接受 `modelId`）：
+
+```json
+{
+  "models": {
+    "my-image": {
+      "groups": {
+        "relay-group-key": {
+          "official": { "1K": 0.3, "2K": 0.6 },
+          "groupRatio": 0.5,
+          "notes": ["该分组说明"],
+          "inputImagePrice": 0,
+          "inputVideoPrice": 0.1,
+          "longDurationThreshold": 15,
+          "longDurationMultiplier": 2,
+          "fastModeMultiplier": 2,
+          "promptEnhancementPrice": 0.05
+        }
+      }
+    }
+  }
+}
+```
+
+同步规则：
+
+- **当前价 = 官方价 × 分组倍率**；价格由 `src/pricing.js` 统一估算，`official` 的档位键大小写不敏感（`2k` 与 `2K` 等价）。
+- 启动后约 2.5 秒检查一次；之后每 5 分钟检查一次是否过期。每个 provider 的 `refreshMinutes` 控制自己的刷新周期（`0` = 不自动刷新，只能手动）。
+- 面板「价格源」页可改类型/URL/周期、保存并立即同步；「性价比榜」页顶部显示每个源的上次同步、失败信息与提醒。
+- 同步失败只记录 `lastResult.error`，**不会覆盖已有价格**；`manual` 源不参与自动同步。
+- 公开价 API 通常拿不到“你账号实际选的分组”，所以 `pricingGroup` 要按你实际用的通道填（token01 用 `GET /api/user/groups` 可看公开分组，但账号选择需在网页后台确认）。`enable_groups` 不包含你的分组时，该模型会被跳过并在提醒里说明。
+- API：`GET /dsh-media-forge/api/config` 返回 `pricingSync`；`POST /dsh-media-forge/api/pricing/sync`（body `{providerId?}`，缺省同步全部）返回 `results`、`pricingSync`、`rankings`。
+
+> 价格同步是**估算与参考**，实际扣费以中转站后台账单为准；调用前仍建议 `dryRun:true` 看预估。
+
 ## 费用与统计
 
 - 费用公式：`model_price × groupRatio`（token01 的计价口径；不同中转站/分组可能不同）。
@@ -145,7 +220,7 @@ plugin_manager install_bundle target=file:D:/DeepSeek Harness/dsh-media-forge
 
 | 类型 | id | 适用 | 性能分（质/速/可靠） | 参考价（人民币） |
 |---|---|---|---|---|
-| 图片 | `seedream-5.5` | 中文排版/小字/写实/多轮编辑/透明背景 | 5 / 3 / 4.6 | 2K ¥0.161 起（tk01-ws4） |
+| 图片 | `seedream-5.5` | 中文排版/小字/写实/多轮编辑/透明背景 | 5 / 3 / 4.6 | 2K ¥0.1001（tk01-sj） |
 | 图片 | `gpt-image-2.6-flare` | 日常高质量/快速/编辑/批量 | 4.3 / 5 / 4.5 | 2K ¥0.05（tk01-dp） |
 | 图片 | `gpt-image-2.6-sunburst` | 高精度编辑/一致性/GIF/SVG | 5 / 4 / 4.6 | 2K ¥0.05（tk01-dp） |
 | 图片 | `nano-banana-3` | 图层拆分/透明背景/8K | 4.5 / 3.5 / 4.4 | 2K ¥0.2（tk01-dm） |
@@ -154,7 +229,7 @@ plugin_manager install_bundle target=file:D:/DeepSeek Harness/dsh-media-forge
 | 视频 | `kling-video-4.5-preview` | 动画/打斗/多语种对白/长镜头 | 4.7 / 3 / 4.3 | 480p ¥0.18/秒 起（tk01-ax1） |
 | 视频 | `magi-2` | 1080p/动作/参考运镜 | 4.3 / 3.5 / 4.2 | 1080p ¥0.27/秒 起（tk01-ax1） |
 
-> 性能分是仓库里的初始评估（基于公开能力和横评资料，不是实时实测），可在面板修改；价格是编写时的 token01 分组价，价格/分组会变，以 token01.net/pricing 为准。默认模型配置里已写明分组、倍率、限制、性能分与备注。
+> 性能分是仓库里的初始评估（基于公开能力和横评资料，不是实时实测），可在面板修改；上表价格是 2026-12-20 按 token01 实际配置分组同步的快照，价格/分组会变，插件会自动按 `pricingSource` 刷新，以 token01.net/pricing 为准。默认模型配置里已写明分组、倍率、限制、性能分与备注。
 
 ## 新增模型 / 中转站
 
@@ -170,7 +245,8 @@ plugin_manager install_bundle target=file:D:/DeepSeek Harness/dsh-media-forge
       "name": "我的中转站",
       "type": "openai-compatible",
       "baseUrl": "https://example.com/v1",
-      "defaultKeyRef": "MY_RELAY_API_KEY"
+      "defaultKeyRef": "MY_RELAY_API_KEY",
+      "pricingSource": { "type": "newapi", "url": "https://example.com/api/pricing", "refreshMinutes": 720 }
     }
   }
 }
@@ -185,7 +261,8 @@ plugin_manager install_bundle target=file:D:/DeepSeek Harness/dsh-media-forge
   "kind": "image",
   "provider": "my-relay",
   "modelId": "actual-model-id",
-  "group": "",
+  "group": "面板显示名",
+  "pricingGroup": "relay-group-key",
   "keyRef": "MY_RELAY_API_KEY",
   "enabled": true,
   "tags": ["写实", "便宜", "中文"],
@@ -213,6 +290,8 @@ plugin_manager install_bundle target=file:D:/DeepSeek Harness/dsh-media-forge
   "kind": "video",
   "provider": "my-relay",
   "modelId": "actual-video-id",
+  "group": "面板显示名",
+  "pricingGroup": "relay-group-key",
   "keyRef": "MY_RELAY_API_KEY",
   "enabled": true,
   "tags": ["长视频", "参考素材", "便宜"],
@@ -251,6 +330,7 @@ src/
   config.js      配置读写与归一化
   router.js      自动路由与候选排序
   pricing.js     费用估算
+  pricing-sync.js 价格源解析与同步
   image.js       图片调用
   video.js       视频提交/轮询
   tools.js       工具定义、重试编排、用量写入
@@ -267,6 +347,7 @@ test/
   retry.test.mjs
   image-layer.test.mjs
   router-v2.test.mjs
+  pricing-sync.test.mjs
 ```
 
 ## 已知限制
@@ -275,7 +356,7 @@ test/
 - 性能分是仓库初始评估/人工维护值，不是自动实测；要更准请按自己的 A/B 结果改分并写 evidence。
 - 路由是关键词 + 规则打分，不理解反讽或复杂语义；罕见说法请写 `tags` 或在 prompt 里把需求说清楚。
 - 用量统计的成功率只统计本插件记录到的本地调用（含重试），不能代表中转站全站 SLA。
-- token01 的模型/分组/价格会变；默认配置是编写时快照，需要时在面板更新。
+- token01 的模型/分组/价格会变；默认配置是编写时快照，插件会按 `pricingSource` 自动刷新。公开价 API 拿不到“你账号实际选的分组”，所以 `pricingGroup` 要按你实际用的通道填（token01 可用 `GET /api/user/groups` 看公开分组，账号选择需在网页后台确认）。不同 New API 站的 `/api/pricing` 字段可能有差异；不兼容时改用 `json` 源或 `manual`。
 - 视频任务异步，轮询可能需要数分钟；关闭 DSH 会中断本地等待（任务本身可能仍在远端运行）。
 - 当前只支持 OpenAI 兼容图片/视频接口；不同模型的专有参数通过 `extraParams` 透传。
 - 图层拆分、首尾帧、参考素材等能力依赖具体模型和分组，面板里用 `limits`/`notes` 标注。

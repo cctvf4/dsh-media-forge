@@ -1,7 +1,6 @@
 # Media Forge 项目复盘与优化建议
 
-> 日期：2026-12-20 ｜ 版本：`dsh-media-forge@0.3.0` ｜ 本地提交：`1b7367c`
-> 适用范围：`D:\DeepSeek Harness\dsh-media-forge`
+> 日期：2026-12-20 ｜ 版本：`dsh-media-forge@0.3.1` ｜ 适用范围：`D:\DeepSeek Harness\dsh-media-forge`
 
 ## 一、这轮用户五点要求的完成情况
 
@@ -19,7 +18,8 @@
 - 自动路由：中文海报 + 透明背景 → 硬排除两个 GPT 模型，选 Seedream-5.5，总分 131；30s 打斗动画 + 多语种对白 → 选 Kling，136.5 分，MiniMax 123.7 分、HappyWan 96.1 分、MAGI 89.2 分。
 - 路由试算（`POST /dsh-media-forge/api/route`）已实测返回 needs / excluded / weights / candidates / chosen。
 - 工具 `media_generate_image` 的 `dryRun` 实测输出：识别需求 3 项、硬性排除 2 个模型、候选 2 个、首选 Seedream。本轮没有产生新的付费调用。
-- 测试：`node --test test/*.test.mjs` 共 11 项全部通过；`node --check client/client.js` 通过。
+- 测试：`node --test test/*.test.mjs` 共 15 项全部通过；`node --check client/client.js` 通过。
+- 价格源：`pricingSource` 支持 newapi / json / manual；token01 已验证按 `pricingGroup` 实时读取分组价与倍率，自动同步间隔 5 分钟检查、默认 720 分钟刷新，失败保留旧价并显示原因。
 - 数据：`C:\Users\幺幺妞\.dsh\media-forge\config.json`（8 模型、性能分齐全、权重 `1/3/1.5/2.5/0.25/2`）；`state.json` 显示 19:46 重新加载成功。
 - 历史真实调用（v0.1.3 阶段）：Seedream 2K ¥0.161、GPT Flare ¥0.05、MiniMax 5s 480p ¥0.09552；合计 ¥0.30652。本轮没有重复生成。
 
@@ -31,6 +31,9 @@
 4. **README 权重与代码不一致**：README 写 quality 2.5 / reliability 1 / priority 0.15，实际默认是 3 / 2 / 0.25；已对齐。
 5. **UI 标题仍是旧名**：面板 locale 与路由提示更新为 Media Forge 和六因子说明。
 6. **旧插件配置/数据目录**：插件改名为 forge 后，profile 依赖用 `link:` 指向源码目录；数据目录迁到 `~/.dsh/media-forge`（旧 media-gen 保留未删）。
+7. **Seedream/MiniMax 性价比榜价格与截图不符**：旧配置 Seedream 仍用 tk01-ws4 倍率 0.7，MiniMax 用官方基准价；现已按实际分组改为 tk01-sj（sj-seedream55，×0.455，2K ¥0.1001）与 tk01-mi（minimaxh3-30s-mi，×0.32，1080p ¥0.0451/秒）。
+8. **价格显示被两位小数截断**：`money()` 原对 ≥0.1 只保留两位，¥0.1001 显示成 ¥0.10；已改为最多四位小数并去尾零。
+9. **价格源不能跟随中转站变化**：新增 `src/pricing-sync.js`、`/api/pricing/sync`、面板「价格源」页签；通用 JSON 结构可接入非 token01 站点。
 
 ## 四、复盘与优化迭代建议
 
