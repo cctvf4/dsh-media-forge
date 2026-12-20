@@ -11,7 +11,7 @@
 | 2 | 自动路由要能按任务需求选最合适模型；显示性能标签、中转站价格、生图/生视频分开的性价比排名、精确标签；路由思考过程透明并显示在设置面板 | 已实现：`src/router.js` 需求识别 → 硬条件过滤 → 六因子评分；工具 `dryRun` 与 `analysis` 返回完整推理；面板新增「性价比榜」页签与「路由与重试」页的路由试算。详见下文。 |
 | 3 | 核实并修复 dsv41flash 的识图能力 | 已定位：WorkBuddy 插件的 `imageSelectionExplicit` 名单漏了 `deepseek-v4.1-flash-sg`，并非没有识图插件；已加入 global `imageModelIds` 并热重载。另实测 CodeBuddy 插件 `deepseek-v4.1-flash` 的 `inputModalities` 为 `["text","image"]`。`read_image` 在 `opencode-go/deepseek-v4.1-flash` 上读图成功。 |
 | 4 | 全面复盘项目并给优化迭代意见 | 见本文第三节/第四节。 |
-| 5 | git 不可用/未初始化不可接受 | 已确认本机 **已有 Git**（`C:\Program Files\Git\cmd\git.exe`，2.56.1），只是不在 PATH。已加入用户 PATH，并初始化本仓库、提交 `1b7367c`。 |
+| 5 | git 不可用/未初始化不可接受 | 已确认本机 **已有 Git**（`C:\Program Files\Git\cmd\git.exe`，2.56.1），只是不在 PATH。已加入用户 PATH，并初始化本仓库、持续提交至 `0a4687c`。 |
 
 ## 二、当前能力与证据
 
