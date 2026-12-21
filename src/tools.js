@@ -160,7 +160,7 @@ function renderResult(_args, value) {
         lines.push(`${i + 1}. ${c.name}（${c.id}） 预估 ${money(c.estimate?.amount || 0)} — ${c.reason}`);
       });
     }
-    lines.push('以上为预估值，实际扣费以 token01 后台为准。');
+    lines.push('以上为预估值，实际扣费以你所配置供应商的后台账单为准。');
     return [{ type: 'text', text: lines.join('\n') }];
   }
   if (value.ok) {
@@ -175,7 +175,7 @@ function renderResult(_args, value) {
         else lines.push(`![${String(value.prompt || 'image').slice(0, 60)}](${out.mediaUrl})`);
       }
     }
-    lines.push('以上为预估值，实际扣费以 token01 后台为准。');
+    lines.push('以上为预估值，实际扣费以你所配置供应商的后台账单为准。');
     if (value.kind === 'image') {
       lines.push('把上面的 markdown 图片行复制到回复里即可内联展示；视频请用播放链接或绝对路径打开。');
     }
@@ -381,11 +381,10 @@ export function registerTools(ctx, config, pluginDir) {
   const imageTool = {
     name: 'media_generate_image',
     description:
-      '用付费中转站（token01.net）或面板里配置的其他供应商生成/编辑图片。与免费的 agnes generate_image 区分：本工具会真实扣费。默认优先用本工具；只有用户明确要求免费、或明显低价值的大批量图片时才用 agnes。\n\n' +
+      '用你在面板里配置的付费供应商生成/编辑图片。本工具会真实扣费；不确定费用时先传 dryRun:true，只返回路由和预估，不调用模型。\n\n' +
       '默认 model="auto"：按 prompt/标签自动选模型，并在失败时按排名自动换模型重试（不重复扣成功调用的钱）。\n' +
       '可用默认模型：seedream-5.5（中文/小字/写实/编辑，¥0.161/2K）、gpt-image-2.6-flare（日常高质量/快速，¥0.05/2K）、gpt-image-2.6-sunburst（高精度编辑/GIF/SVG，¥0.05/2K）、nano-banana-3（图层/透明背景/8K，¥0.2/2K）。\n' +
       '先在设置 → Media Forge 里填 API Key；key 只存 DSH 凭据。\n' +
-      '不确定费用时先传 dryRun:true，只返回路由和预估，不调用模型。\n' +
       '输出落到本地绝对路径；图片可用返回的 markdown 行内联展示。',
     parameters: imageParameters(),
     output: { schema: outputSchema, render: renderResult },
@@ -399,11 +398,11 @@ export function registerTools(ctx, config, pluginDir) {
   const videoTool = {
     name: 'media_generate_video',
     description:
-      '用付费中转站（token01.net）或面板里配置的其他供应商生成视频。与免费的 agnes generate_video 区分：本工具会真实扣费。默认优先用本工具；只有用户明确要求免费、或明显低价值的大批量视频时才用 agnes。\n\n' +
+      '用你在面板里配置的付费供应商生成视频。本工具会真实扣费；不确定费用时先传 dryRun:true，只返回路由和预估，不调用模型。\n\n' +
       '默认 model="auto"：按 prompt/标签自动选模型，失败时按排名自动换模型重试。\n' +
       '可用默认模型：minimax-h3-30s（最便宜/最快，2–30 秒，¥0.0451/秒 1080p 15 秒内）、happywan（2–45 秒/70 组参考/原生音画，¥0.396/秒 1080p）、kling-video-4.5-preview（动画/打斗/多语种对白，3–45 秒，¥0.675/秒 1080p，480p 样片 ¥0.18/秒）、magi-2（固定 1080p，4–30 秒，¥0.27/秒）。\n' +
       '首帧/尾帧用 firstFrame/lastFrame；参考素材用 referenceImages/referenceVideos/referenceAudios；首尾帧与参考素材二选一。\n' +
-      '不确定费用时先传 dryRun:true。输出 mp4 落到本地绝对路径。',
+      '输出 mp4 落到本地绝对路径。',
     parameters: videoParameters(),
     output: { schema: outputSchema, render: renderResult },
     isConcurrencySafe: () => true,
