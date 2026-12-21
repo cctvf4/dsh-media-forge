@@ -1,13 +1,22 @@
 {
   "name": "dsh-media-forge",
   "version": "0.3.1",
-  "description": "Media Forge：DeepSeek Harness 的生图/生视频插件。可接 token01.net 或其他 OpenAI 兼容中转站，也可扩展到本地模型；支持可解释自动路由、性价比榜、失败换模型重试、费用预估与用量统计。",
+  "description": "Media Forge：在 DeepSeek Harness 里自动选模型、失败自动换、同步价格、记录用量的生图/生视频插件。支持 OpenAI 兼容中转站与本地网关。",
   "type": "module",
   "main": "src/index.js",
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check client/client.js"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cctvf4/dsh-media-forge.git"
+  },
+  "homepage": "https://github.com/cctvf4/dsh-media-forge#readme",
+  "bugs": {
+    "url": "https://github.com/cctvf4/dsh-media-forge/issues"
+  },
   "keywords": [
     "deepseek",
     "harness",
@@ -15,6 +24,7 @@
     "dsh-plugin",
     "image-generation",
     "video-generation",
+    "openai-compatible",
     "media",
     "token01"
   ],
@@ -39,9 +49,10 @@
   "files": [
     "src",
     "client",
+    "docs",
     "cordis.patch.yml",
     "README.md",
-    "REVIEW.md",
+    "ROADMAP.md",
     "LICENSE"
   ]
 }
