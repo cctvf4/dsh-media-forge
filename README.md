@@ -57,7 +57,7 @@ plugin_manager install_bundle target=file:<你的路径>/dsh-media-forge
 打开 **设置 → 插件 → Media Forge**，进入 **API Key** 页签。
 
 - 仓库自带一组 token01 示例模型；使用它们时，填入对应的 `TOKEN01_API_KEY_*`。
-- 使用其他中转站：先在 **模型** 页添加 provider 和模型，再填该模型 `keyRef` 对应的 key。
+- 使用其他中转站：先在 `config.json` 的 `providers` 里添加 provider（`baseUrl`、`keyRef`），再在 **模型** 页添加模型并填 `keyRef`。
 - Key 只写入 DSH 凭据，不回显，也不写进 `config.json`。
 
 ### 3. 同步价格

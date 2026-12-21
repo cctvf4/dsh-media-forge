@@ -191,7 +191,7 @@ Provider 描述一个 OpenAI 兼容中转站或本地网关。
 当前没有内置 ComfyUI 或其他本地推理后端。要在 Media Forge 里使用本地模型，需要提供一个 OpenAI 兼容网关：
 
 1. 网关暴露 `/images/generations` 或 `/video/generations`。
-2. 在 Media Forge 里新增 provider，`baseUrl` 指向网关。
+2. 在 `config.json` 的 `providers` 里新增 provider，`baseUrl` 指向网关。
 3. 新增模型，`api.path` 按网关实际路径填写。
 4. `keyRef` 可以留空；如果网关要求鉴权，按网关要求配置。
 
@@ -205,11 +205,16 @@ Provider 描述一个 OpenAI 兼容中转站或本地网关。
 | 方法 | 路径 | 作用 |
 |---|---|---|
 | GET | `/dsh-media-forge/api/config` | 读取配置（key 不返回） |
-| PUT | `/dsh-media-forge/api/config` | 保存配置 |
-| GET | `/dsh-media-forge/api/models` | 模型列表 |
+| POST | `/dsh-media-forge/api/config` | 保存配置 |
 | GET | `/dsh-media-forge/api/rankings` | 性价比榜 |
 | POST | `/dsh-media-forge/api/pricing/sync` | 立即同步价格 |
-| POST | `/dsh-media-forge/api/route/preview` | 路由试算 |
+| POST | `/dsh-media-forge/api/route` | 路由试算 |
+| POST | `/dsh-media-forge/api/estimate` | 费用估算 |
 | GET | `/dsh-media-forge/api/usage` | 用量统计 |
+| POST | `/dsh-media-forge/api/usage/clear` | 清空用量 |
+| GET | `/dsh-media-forge/api/keys` | key 配置状态（不回显值） |
+| POST | `/dsh-media-forge/api/key` | 保存 key |
+| POST | `/dsh-media-forge/api/key/delete` | 删除 key |
+| POST | `/dsh-media-forge/api/key/test` | 测试 key |
 
 这些接口主要供面板使用；外部脚本也可以调用，但请注意不要泄露 key。
